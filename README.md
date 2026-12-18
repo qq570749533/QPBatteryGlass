@@ -16,7 +16,7 @@
 make package FINALPACKAGE=1
 ```
 
-CI：推送到 `main` 或手动 `workflow_dispatch`，GitHub Actions（macos-latest）自动编译、重签、按 RootHide 规范打包 `iphoneos-arm64e` 的 deb，并解包复验后上传 artifact。
+CI：推送到 `main` 或手动 `workflow_dispatch`，GitHub Actions（macos-latest）自动编译、重签、按 RootHide 规范以 xz 打包 `iphoneos-arm64e` 的 deb，并解包复验后上传 artifact。
 
 ## 文件
 
@@ -25,4 +25,4 @@ CI：推送到 `main` 或手动 `workflow_dispatch`，GitHub Actions（macos-lat
 | `QPBatteryGlass.m` | 主源码 |
 | `QPBatteryGlass.plist` | MobileSubstrate 过滤器 |
 | `Makefile` | Theos 构建参数 |
-| `control` | deb 元数据（arm64e / rootless-compat） |
+| `control` | deb 元数据（arm64e 单片 / xz 打包，作者：一个人的冬季） |

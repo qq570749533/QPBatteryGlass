@@ -1,8 +1,8 @@
-// QPBatteryGlass v0.0.7 — 锁屏底部「电池状态」胶囊液态玻璃背景（去日志精简版）。
+// QPBatteryGlass v0.0.8 — 锁屏底部「电池状态」胶囊液态玻璃背景（去日志精简版）。
 //
 // 参照 Liquid-state：私有 CABackdropLayer 渲染层 + gaussianBlur 磨砂 + 浅色白 tint
 // + 对角高光渐变 + 细描边 mask。压淡本体 effectView 的原生磨砂叠层（保留文字容器），
-// 让外挂玻璃层成为可见背景。
+// 让外挂玻璃层成为可见背景；原生叠层仅在挂载时压淡一次，后续只同步 frame。
 //
 // 真机层级（probe 实证）：
 //   CSQuickActionsView
@@ -12,8 +12,7 @@
 //         UILabel 电池状态:xx% / 已断开电源
 //
 // 隔离闸：只认类名 CSQuickPowerButton；CSQuickActionsButton 绝不匹配。
-// 非 ARC，纯 ObjC runtime，不链 Substrate；thin arm64e。
-// 本版相对 v0.0.6：移除全部运行时/探针日志与双路径日志文件，异常静默，不写盘。
+// 非 ARC，纯 ObjC runtime，不链 Substrate；thin arm64e。异常静默，不写盘。
 
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
@@ -221,7 +220,6 @@ static void StripNativeEffect(UIVisualEffectView *vve) {
 
 static void SyncGlassFrame(UIView *capsule) {
     @try {
-        StripNativeEffect(FindBgVVE(capsule));
         CGRect f = CapsuleGlassFrame(capsule);
         if (!GeometryReady(f)) return;
         QPGlassView *glass = objc_getAssociatedObject(capsule, &kGlassViewKey);
@@ -296,7 +294,8 @@ static IMP g_o_didMoveSup = NULL;
 static IMP g_o_layout     = NULL;
 
 static void CommonHook(id self, SEL _cmd, IMP orig) {
-    @try { if (IsBatteryCapsule((__bridge UIView *)self)) AttachGlass((__bridge UIView *)self); }
+    UIView *view = (__bridge UIView *)self;
+    @try { if (IsBatteryCapsule(view)) AttachGlass(view); }
     @catch (id e) {}
     if (orig) ((void (*)(id, SEL))orig)(self, _cmd);
 }

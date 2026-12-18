@@ -1,9 +1,9 @@
 Package: com.sini.qpbatteryglass
 Name: 电池胶囊液态玻璃
-Version: 0.0.7
-Architecture: iphoneos-arm64e
-Depends: mobilesubstrate (>= 0.9.5000), firmware (>= 15.0)
-Pre-Depends: rootless-compat (>= 0.9)
-Maintainer: 一个人的冬季
-Section: Tweaks
 Description: 锁屏电池胶囊液态玻璃背景，仅作用于电池胶囊。
+Section: Tweaks
+Author: 一个人的冬季
+Maintainer: 一个人的冬季
+Architecture: iphoneos-arm64e
+Version: 0.0.8
+Depends: mobilesubstrate (>= 0.9.5000)

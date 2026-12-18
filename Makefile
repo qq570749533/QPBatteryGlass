@@ -1,4 +1,4 @@
-TARGET = iphone:clang:16.5:16.5
+TARGET = iphone:clang:16.5:15.0
 ARCHS = arm64e
 FINALPACKAGE = 1
 

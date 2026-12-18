@@ -13,7 +13,7 @@ jobs:
 
       - name: 安装工具链
         run: |
-          brew install ldid dpkg xz zstd
+          brew install ldid dpkg xz
           echo "THEOS=$HOME/theos" >> $GITHUB_ENV
           echo "$HOME/theos/bin" >> $GITHUB_PATH
 
@@ -52,9 +52,9 @@ jobs:
           cp "$DYLIB" "$PKG/Library/MobileSubstrate/DynamicLibraries/QPBatteryGlass.dylib"
           cp QPBatteryGlass.plist "$PKG/Library/MobileSubstrate/DynamicLibraries/QPBatteryGlass.plist"
           mkdir -p packages
-          OUT="packages/com.sini.qpbatteryglass_0.0.7_iphoneos-arm64e.deb"
-          dpkg-deb --root-owner-group -Zzstd -z19 -b "$PKG" "$OUT" \
-            || dpkg-deb --root-owner-group -Zxz -z9 -b "$PKG" "$OUT"
+          OUT="packages/com.sini.qpbatteryglass_0.0.8_iphoneos-arm64e.deb"
+          dpkg-deb --root-owner-group -Zxz -z9 -b "$PKG" "$OUT"
+          echo "--- 压缩成员（应为 data.tar.xz / control.tar.xz）---"
           ar t "$OUT"
           ls -la packages/
 
@@ -64,7 +64,7 @@ jobs:
           DEB=$(ls packages/*.deb | head -1)
           rm -rf vrf && mkdir vrf
           dpkg-deb -x "$DEB" vrf
-          dpkg-deb -f "$DEB" Package Version Architecture Depends Pre-Depends
+          dpkg-deb -f "$DEB" Package Version Architecture Depends Author Maintainer
           echo "--- 文件清单（必须无 var/jb 前缀）---"
           find vrf -type f | sort
           echo "--- 切片 / 签名 ---"
