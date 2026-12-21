@@ -288,25 +288,16 @@ static void EnsureAttached(UIWindow *w) {
     if (capsule) AttachGlass(capsule);
 }
 
-static void ScanCapsules(void);
-
-static NSTimer *g_timer = nil;
-static void StopTimer(void) { if (g_timer) { [g_timer invalidate]; g_timer = nil; } }
-static void EnsureTimer(void) {
-    if (g_timer) return;
-    g_timer = [NSTimer scheduledTimerWithTimeInterval:0.4 repeats:YES block:^(NSTimer *t) { ScanCapsules(); }];
-}
-
+// 一次性兜底扫描：事件 hook（didMoveToWindow / didMoveToSuperview / layoutSubviews）
+// 已在视图进层级与布局变化时即时挂载；此处仅覆盖模块晚加载，三拍有限重试，不挂常驻轮询。
 static void ScanCapsules(void) {
-    if (!EffectsOn()) { StopTimer(); return; }
+    if (!EffectsOn()) return;
     @try {
-        BOOL found = NO;
         for (UIWindow *w in AllWindows()) {
             if (!w) continue;
-            if (FindCapsule(w)) { found = YES; EnsureAttached(w); }
+            if (FindCapsule(w)) EnsureAttached(w);
         }
-        if (found) EnsureTimer(); else StopTimer();
-    } @catch (id e) { StopTimer(); }
+    } @catch (id e) {}
 }
 
 #pragma mark - 方法挂钩
@@ -350,7 +341,11 @@ __attribute__((constructor)) static void QPBatteryGlassInit(void) {
                                         (IMP)H_layout, method_getTypeEncoding(mLay));
                 }
                 ScanCapsules();
-            } @catch (id e) { StopTimer(); }
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)),
+                               dispatch_get_main_queue(), ^{ ScanCapsules(); });
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.6 * NSEC_PER_SEC)),
+                               dispatch_get_main_queue(), ^{ ScanCapsules(); });
+            } @catch (id e) {}
         });
     } @catch (id e) {}
 }
