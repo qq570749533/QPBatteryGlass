@@ -257,7 +257,7 @@ static void AttachGlass(UIView *capsule) {
         if (objc_getAssociatedObject(capsule, &kGlassTagKey)) { SyncGlassFrame(capsule); return; }
 
         CGRect frame = CapsuleGlassFrame(capsule);
-        if (!GeometryReady(frame)) return; // 未布局完成，下一轮定时器重试。
+        if (!GeometryReady(frame)) return; // 未布局完成，由三拍有限兜底扫描重试。
 
         objc_setAssociatedObject(capsule, &kGlassTagKey,
                                  (__bridge id)kCFBooleanTrue, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
