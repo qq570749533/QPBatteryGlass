@@ -330,22 +330,23 @@ __attribute__((constructor)) static void QPBatteryGlassInit(void) {
     @try {
         dispatch_async(dispatch_get_main_queue(), ^{
             @try {
-                Method mWin = class_getInstanceMethod(objc_getClass("UIView"), @selector(didMoveToWindow));
+                Class viewCls = objc_getClass("UIView");
+                Method mWin = class_getInstanceMethod(viewCls, @selector(didMoveToWindow));
                 if (mWin) {
                     g_o_didMoveWin = method_getImplementation(mWin);
-                    class_replaceMethod(objc_getClass("UIView"), @selector(didMoveToWindow),
+                    class_replaceMethod(viewCls, @selector(didMoveToWindow),
                                         (IMP)H_didMoveWin, method_getTypeEncoding(mWin));
                 }
-                Method mSup = class_getInstanceMethod(objc_getClass("UIView"), @selector(didMoveToSuperview));
+                Method mSup = class_getInstanceMethod(viewCls, @selector(didMoveToSuperview));
                 if (mSup) {
                     g_o_didMoveSup = method_getImplementation(mSup);
-                    class_replaceMethod(objc_getClass("UIView"), @selector(didMoveToSuperview),
+                    class_replaceMethod(viewCls, @selector(didMoveToSuperview),
                                         (IMP)H_didMoveSup, method_getTypeEncoding(mSup));
                 }
-                Method mLay = class_getInstanceMethod(objc_getClass("UIView"), @selector(layoutSubviews));
+                Method mLay = class_getInstanceMethod(viewCls, @selector(layoutSubviews));
                 if (mLay) {
                     g_o_layout = method_getImplementation(mLay);
-                    class_replaceMethod(objc_getClass("UIView"), @selector(layoutSubviews),
+                    class_replaceMethod(viewCls, @selector(layoutSubviews),
                                         (IMP)H_layout, method_getTypeEncoding(mLay));
                 }
                 ScanCapsules();
