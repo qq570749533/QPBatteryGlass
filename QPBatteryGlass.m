@@ -1,8 +1,10 @@
-// QPBatteryGlass v0.0.8 — 锁屏底部「电池状态」胶囊液态玻璃背景（去日志精简版）。
+// QPBatteryGlass v0.0.9 — 锁屏底部「电池状态」胶囊液态玻璃背景（去日志精简版）。
 //
 // 参照 Liquid-state：私有 CABackdropLayer 渲染层 + gaussianBlur 磨砂 + 浅色白 tint
 // + 对角高光渐变 + 细描边 mask。压淡本体 effectView 的原生磨砂叠层（保留文字容器），
 // 让外挂玻璃层成为可见背景；原生叠层仅在挂载时压淡一次，后续只同步 frame。
+// 双向生效：偏好关闭时反挂载并恢复原生叠层；监听 Darwin 通知
+// com.mtac.vitreux/preferences.changed 触发 reconcile。
 //
 // 真机层级（probe 实证）：
 //   CSQuickActionsView
@@ -33,6 +35,8 @@ static const CGFloat kMinHeight      = 10.0f;
 static const char kGlassTagKey;
 static const char kGlassViewKey;
 static const char kTintViewKey;
+static const char kOrigEffectKey;
+static const char kOrigBgKey;
 
 #pragma mark - 偏好 / 窗口
 
@@ -78,8 +82,8 @@ static NSArray<UIWindow *> *AllWindows(void) {
 
 static Class gPowerButtonCls = Nil;
 static Class PowerButtonClass(void) {
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{ gPowerButtonCls = objc_getClass("CSQuickPowerButton"); });
+    // 类尚未加载时不取缓存，每次重试；取到非 Nil 后才冻结。
+    if (!gPowerButtonCls) gPowerButtonCls = objc_getClass("CSQuickPowerButton");
     return gPowerButtonCls;
 }
 
@@ -120,14 +124,20 @@ static BOOL GeometryReady(CGRect f) {
     return f.size.width > kMinWidth && f.size.height > kMinHeight;
 }
 
-// 压淡本体 effectView 的原生磨砂/白色叠层，保留 contentView（文字容器）。
-static void StripNativeEffect(UIVisualEffectView *vve) {
+// 压淡本体 effectView 的原生磨砂/白色叠层，保留 contentView（文字容器）；
+// 原 effect 与背景色留档，供反挂载时恢复。
+static void StripNativeEffect(UIVisualEffectView *vve, UIView *capsule) {
     if (!vve) return;
     @try {
+        objc_setAssociatedObject(capsule, &kOrigEffectKey, vve.effect,
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(capsule, &kOrigBgKey, vve.backgroundColor,
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         vve.effect = nil;
         vve.backgroundColor = [UIColor clearColor];
+        Class contentCls = objc_getClass("_UIVisualEffectContentView");
         for (UIView *s in vve.subviews) {
-            if ([NSStringFromClass([s class]) isEqualToString:@"_UIVisualEffectContentView"]) continue;
+            if (contentCls && [s class] == contentCls) continue;
             s.alpha = 0.0;
         }
     } @catch (id e) {}
@@ -261,7 +271,7 @@ static void AttachGlass(UIView *capsule) {
 
         objc_setAssociatedObject(capsule, &kGlassTagKey,
                                  (__bridge id)kCFBooleanTrue, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        StripNativeEffect(FindBgVVE(capsule));
+        StripNativeEffect(FindBgVVE(capsule), capsule);
 
         UIView *tint = [[UIView alloc] initWithFrame:frame];
         tint.autoresizingMask = UIViewAutoresizingFlexibleWidth |
@@ -283,21 +293,58 @@ static void AttachGlass(UIView *capsule) {
     } @catch (id e) {}
 }
 
-static void EnsureAttached(UIWindow *w) {
-    UIView *capsule = FindCapsule(w);
-    if (capsule) AttachGlass(capsule);
+// 反挂载：移除外挂 tint/玻璃层，恢复原生磨砂叠层，清掉全部关联标记。
+static void DetachGlass(UIView *capsule) {
+    if (!capsule) return;
+    @try {
+        if (!objc_getAssociatedObject(capsule, &kGlassTagKey)) return;
+
+        UIView *glass = objc_getAssociatedObject(capsule, &kGlassViewKey);
+        UIView *tint  = objc_getAssociatedObject(capsule, &kTintViewKey);
+        if (glass) [glass removeFromSuperview];
+        if (tint)  [tint removeFromSuperview];
+
+        UIVisualEffectView *vve = FindBgVVE(capsule);
+        if (vve) {
+            UIVisualEffect *origEffect = objc_getAssociatedObject(capsule, &kOrigEffectKey);
+            UIColor *origBg = objc_getAssociatedObject(capsule, &kOrigBgKey);
+            vve.effect = origEffect;
+            vve.backgroundColor = origBg;
+            Class contentCls = objc_getClass("_UIVisualEffectContentView");
+            for (UIView *s in vve.subviews) {
+                if (contentCls && [s class] == contentCls) continue;
+                s.alpha = 1.0;
+            }
+        }
+
+        objc_setAssociatedObject(capsule, &kGlassTagKey,   nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(capsule, &kGlassViewKey,  nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(capsule, &kTintViewKey,  nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(capsule, &kOrigEffectKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(capsule, &kOrigBgKey,     nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    } @catch (id e) {}
 }
 
-// 一次性兜底扫描：事件 hook（didMoveToWindow / didMoveToSuperview / layoutSubviews）
-// 已在视图进层级与布局变化时即时挂载；此处仅覆盖模块晚加载，三拍有限重试，不挂常驻轮询。
-static void ScanCapsules(void) {
-    if (!EffectsOn()) return;
+// 按当前偏好双向 reconcile：开 → 挂载；关 → 反挂载。
+static void ReconcileCapsules(void) {
+    BOOL on = EffectsOn();
     @try {
         for (UIWindow *w in AllWindows()) {
             if (!w) continue;
-            if (FindCapsule(w)) EnsureAttached(w);
+            UIView *capsule = FindCapsule(w);
+            if (!capsule) continue;
+            if (on) AttachGlass(capsule);
+            else DetachGlass(capsule);
         }
     } @catch (id e) {}
+}
+
+// Darwin 偏好变更回调：可能不在主线程，投递主线程再 reconcile；顺带失效偏好缓存。
+static void PrefsChangedDarwinObserver(CFNotificationCenterRef center, void *observer,
+                                       CFStringRef name, const void *object,
+                                       CFDictionaryRef userInfo) {
+    gEffectsAt = 0;
+    dispatch_async(dispatch_get_main_queue(), ^{ ReconcileCapsules(); });
 }
 
 #pragma mark - 方法挂钩
@@ -308,7 +355,12 @@ static IMP g_o_layout     = NULL;
 
 static void CommonHook(id self, SEL _cmd, IMP orig) {
     UIView *view = (__bridge UIView *)self;
-    @try { if (IsBatteryCapsule(view)) AttachGlass(view); }
+    @try {
+        if (IsBatteryCapsule(view)) {
+            if (EffectsOn()) AttachGlass(view);
+            else DetachGlass(view);
+        }
+    }
     @catch (id e) {}
     if (orig) ((void (*)(id, SEL))orig)(self, _cmd);
 }
@@ -340,11 +392,14 @@ __attribute__((constructor)) static void QPBatteryGlassInit(void) {
                     class_replaceMethod(viewCls, @selector(layoutSubviews),
                                         (IMP)H_layout, method_getTypeEncoding(mLay));
                 }
-                ScanCapsules();
+                CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL,
+                    PrefsChangedDarwinObserver, CFSTR("com.mtac.vitreux/preferences.changed"), NULL,
+                    CFNotificationSuspensionBehaviorDeliverImmediately);
+                ReconcileCapsules();
                 dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)),
-                               dispatch_get_main_queue(), ^{ ScanCapsules(); });
+                               dispatch_get_main_queue(), ^{ ReconcileCapsules(); });
                 dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.6 * NSEC_PER_SEC)),
-                               dispatch_get_main_queue(), ^{ ScanCapsules(); });
+                               dispatch_get_main_queue(), ^{ ReconcileCapsules(); });
             } @catch (id e) {}
         });
     } @catch (id e) {}

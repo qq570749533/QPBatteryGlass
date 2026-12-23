@@ -52,7 +52,7 @@ jobs:
           cp "$DYLIB" "$PKG/Library/MobileSubstrate/DynamicLibraries/QPBatteryGlass.dylib"
           cp QPBatteryGlass.plist "$PKG/Library/MobileSubstrate/DynamicLibraries/QPBatteryGlass.plist"
           mkdir -p packages
-          OUT="packages/com.sini.qpbatteryglass_0.0.8_iphoneos-arm64e.deb"
+          OUT="packages/com.sini.qpbatteryglass_0.0.9_iphoneos-arm64e.deb"
           dpkg-deb --root-owner-group -Zxz -z9 -b "$PKG" "$OUT"
           echo "--- 压缩成员（应为 data.tar.xz / control.tar.xz）---"
           ar t "$OUT"

@@ -6,6 +6,7 @@
 - 架构：thin arm64e（RootHide / Dopamine2，iOS 16.5）
 - 渲染：私有 `CABackdropLayer` + `gaussianBlur`(5.0) + 白色 tint(α 0.12) + -45° 对角双高光 + 0.75pt 描边；圆角 25
 - 隔离闸：只识别 `CSQuickPowerButton`，`CSQuickActionsButton` 绝不匹配
+- 双向生效：跟随 `com.mtac.vitreux` 的 `quickActionEffects` 开关；关闭时反挂载并恢复原生叠层，监听 Darwin 通知 `com.mtac.vitreux/preferences.changed` 触发 reconcile
 - 不链 CydiaSubstrate，纯 ObjC runtime；无日志、不写盘
 
 ## 编译
